@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bothybook"
+version = "0.1.0"
+description = "Shared team memory for the agents you already use"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["mcp>=1.29.0,<2", "uvicorn>=0.31.1", "starlette>=0.27", "anyio>=4.5"]
+
+[project.scripts]
+bothybook = "bothybook.local:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[project.gui-scripts]
+bothybook-notes = "bothybook.desktop:main"
