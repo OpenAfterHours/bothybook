@@ -41,7 +41,7 @@ def authenticated(app, token):
             request = Request(scope)
             supplied = request.headers.get("authorization", "").encode("latin-1")
             if not hmac.compare_digest(supplied, expected):
-                response = PlainTextResponse("Bothybook access token required.", status_code=401,
+                response = PlainTextResponse("bothybook access token required.", status_code=401,
                                              headers={"WWW-Authenticate": "Bearer"})
                 await response(scope, receive, send)
                 return
@@ -55,7 +55,7 @@ def show_connection(url: str):
     from tkinter import ttk
 
     window = tk.Tk()
-    window.title("Connect to Bothybook")
+    window.title("Connect to bothybook")
     frame = ttk.Frame(window, padding=18)
     frame.pack(fill="both", expand=True)
     ttk.Label(frame, text="Local MCP server address").pack(anchor="w")
@@ -86,7 +86,7 @@ async def local_notes(operation):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Bothybook local MCP server")
+    parser = argparse.ArgumentParser(description="bothybook local MCP server")
     parser.add_argument("mode", choices=["serve", "stdio", "setup", "connect"], nargs="?", default="serve",
                         help="serve (default) starts local HTTP, stdio is launched by an agent")
     parser.add_argument("--port", type=int, default=PORT, help="Local HTTP port (default 8765)")
@@ -101,7 +101,7 @@ def main():
         show_connection(url)
         return
     mcp = FastMCP(
-        "Bothybook", host=HOST, port=args.port, stateless_http=True, json_response=True,
+        "bothybook", host=HOST, port=args.port, stateless_http=True, json_response=True,
         transport_security=TransportSecuritySettings(
             allowed_hosts=[f"{HOST}:{args.port}", f"localhost:{args.port}"],
             allowed_origins=[f"http://{HOST}:{args.port}", f"http://localhost:{args.port}"],
@@ -115,7 +115,7 @@ def main():
     if selected is None or not selected.is_dir():
         choose_folder()
     app = authenticated(mcp.streamable_http_app(), local_token())
-    print(f"Bothybook: {url}\nOpen the connection window with the same command followed by 'connect'."
+    print(f"bothybook: {url}\nOpen the connection window with the same command followed by 'connect'."
           "\nKeep this terminal open while using HTTP. Press Ctrl+C to stop.", file=sys.stderr)
     window = None
     has_desktop = sys.platform in {"win32", "darwin"} or os.environ.get("DISPLAY")

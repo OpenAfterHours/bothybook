@@ -30,7 +30,7 @@ def choose_folder() -> Path:
     root.withdraw()
     try:
         selection = filedialog.askdirectory(
-            parent=root, title="Choose the team folder for Bothybook", mustexist=True
+            parent=root, title="Choose the team folder for bothybook", mustexist=True
         )
     finally:
         root.destroy()

@@ -12,7 +12,7 @@ class BothybookNotes:
     def __init__(self, window):
         self.window = window
         self.folder = None
-        window.title("Bothybook Notes")
+        window.title("bothybook Notes")
         window.geometry("660x490")
         window.minsize(440, 370)
         main = ttk.Frame(window, padding=14)

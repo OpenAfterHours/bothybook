@@ -54,7 +54,7 @@ class LocalContract(unittest.IsolatedAsyncioTestCase):
                         http.headers["Authorization"] = f"Bearer {token}"
                         async with streamable_http_client(url, http_client=http) as (read, write, _):
                             async with ClientSession(read, write) as session:
-                                self.assertEqual((await session.initialize()).serverInfo.name, "Bothybook")
+                                self.assertEqual((await session.initialize()).serverInfo.name, "bothybook")
                                 saved = await session.call_tool("publish_note", {"title": "HTTP", "body": "Ready."})
                                 self.assertFalse(saved.isError)
                 finally:
@@ -80,7 +80,7 @@ class LocalContract(unittest.IsolatedAsyncioTestCase):
             )
             async with stdio_client(params) as (read, write):
                 async with ClientSession(read, write) as session:
-                    self.assertEqual((await session.initialize()).serverInfo.name, "Bothybook")
+                    self.assertEqual((await session.initialize()).serverInfo.name, "bothybook")
                     names = {tool.name for tool in (await session.list_tools()).tools}
                     self.assertEqual(names, {"publish_note", "read_note", "search_notes"})
                     found = await session.call_tool("search_notes", {"query": "k7"})

@@ -37,7 +37,7 @@ def create_hosted_app(
     if token_verifier is None or authorize_workspace is None:
         raise ValueError("Hosted access requires a token verifier and workspace authorisation.")
     server = FastMCP(
-        "Bothybook", stateless_http=True, json_response=True,
+        "bothybook", stateless_http=True, json_response=True,
         token_verifier=token_verifier,
         auth=AuthSettings(issuer_url=issuer_url, resource_server_url=resource_url),
         transport_security=TransportSecuritySettings(
@@ -48,7 +48,7 @@ def create_hosted_app(
     async def resolve(operation: Operation) -> NoteStore:
         token = get_access_token()
         if token is None:
-            raise PermissionError("Sign in to a Bothybook workspace.")
+            raise PermissionError("Sign in to a bothybook workspace.")
         return await authorize_workspace(token, operation)
 
     register_tools(server, resolve)
