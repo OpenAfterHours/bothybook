@@ -1,4 +1,4 @@
-# Bothybook
+# bothybook
 
 Shared team memory for the agents you already use. Ask your agent to save a handover in a team folder. A colleague can search for it from another agent and follow the citation back to the original Markdown file.
 
@@ -10,7 +10,7 @@ From a checkout, run:
 uvx --from . bothybook
 ```
 
-Once Bothybook is distributed on your Python package index, the command is `uvx bothybook`. A downloaded wheel also works with `uvx --from <wheel-path> bothybook`. Python 3.10 or later is required. The local service runs independently of a Bothybook account, subscription or hosted endpoint.
+Once bothybook is distributed on your Python package index, the command is `uvx bothybook`. A downloaded wheel also works with `uvx --from <wheel-path> bothybook`. Python 3.10 or later is required. The local service runs independently of a bothybook account, subscription or hosted endpoint.
 
 1. Pick your existing synced team folder. The first launch opens a folder picker and remembers your choice. Existing Team Memory pilot users keep their current folder and notes. Run `bothybook setup` through the same launcher to change it.
 2. Connect a desktop agent to `http://127.0.0.1:8765/mcp` using Streamable HTTP. In an interactive Windows terminal, the connection window lets you copy the URL and personal bearer token. For a client that accepts headers, use `Authorization: Bearer <token>` in your personal settings. The `connect` command reopens the window. Keep the terminal open while using this transport.
@@ -22,7 +22,7 @@ Both laptops point to their own synced copy of the same SharePoint folder. The l
 
 Choose the folder once, then add a command/stdio MCP server in the local agent. From an installed distribution, use command `uvx` with arguments `bothybook`, `stdio`. For a checkout, use arguments `--from`, the absolute checkout path, `bothybook`, `stdio`. The agent starts the process as needed. This mode uses pipes and needs no port or token.
 
-Where pip is available, install the package in your usual environment with `python -m pip install .` or install the downloaded wheel. Run `python -m bothybook` for HTTP or `python -m bothybook stdio` for agent-managed startup. The desktop and folder picker use Tk. The desktop notes window can also be opened from the source checkout by double-clicking `desktop/Bothybook.pyw` with standard Windows Python.
+Where pip is available, install the package in your usual environment with `python -m pip install .` or install the downloaded wheel. Run `python -m bothybook` for HTTP or `python -m bothybook stdio` for agent-managed startup. The desktop and folder picker use Tk. The desktop notes window can also be opened from the source checkout by double-clicking `desktop/bothybook.pyw` with standard Windows Python.
 
 ### What the agent can do
 
