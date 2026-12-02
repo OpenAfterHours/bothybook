@@ -34,6 +34,14 @@ Where pip is available, install the package in your usual environment with `pyth
 
 The local adapter stores each new note in its own file under `notes/`. Existing pilot filenames and IDs remain readable. Each publish creates a fresh note. Revision history, named checkpoints and querying Parquet/DuckLake are planned extensions.
 
+### Local search
+
+The desktop app and `search_notes` share a SQLite FTS5 index. Search for a word, part of a word, or a literal phrase. Matches ignore case. FTS5 gives title matches extra weight and uses the newest note ID to break ties. One- and two-character queries such as `K7` search the cached text directly. An empty query lists the newest notes.
+
+The first search indexes the Markdown files already on this device. Each later search checks file metadata, reads new or changed notes, and drops entries for deleted or unreadable files. A colleague’s edit becomes searchable as soon as it syncs locally and you search again.
+
+Each workspace has a separate, rebuildable index containing note text under `bothybook/search-v1` in the device’s cache directory (`LOCALAPPDATA`, `XDG_CACHE_HOME`, or `~/.cache`). Deleting the index while the app is closed causes the next search to rebuild it from Markdown. On systems where the cache is unavailable or SQLite lacks the FTS5 trigram tokenizer, bothybook uses its original newest-first file scan.
+
 ## Future paid hosting
 
 The intended managed experience is a single HTTPS MCP address: a team owner subscribes, connects storage and invites colleagues. Colleagues sign in from their agent and can use the same three tools without installing Python or keeping a laptop server running.
