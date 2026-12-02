@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import re
+import time
 from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
@@ -52,6 +53,22 @@ class Source(BaseModel):
         return self
 
 
+def save_snapshot(path: Path, content: str) -> None:
+    # Another agent or the sync client may briefly hold the destination on Windows.
+    for delay in (0.02, 0.05, 0.1, 0.2, 0.4, None):
+        try:
+            if path.is_symlink():
+                raise ValueError("A capture must be a regular file in this workspace.")
+            if path.is_file() and path.read_text(encoding="utf-8") == content:
+                return
+            write_complete(path, content)
+            return
+        except PermissionError as error:
+            if delay is None or getattr(error, "winerror", None) not in {5, 32, 33}:
+                raise
+            time.sleep(delay)
+
+
 def capture(workspace: Path, source: Source, confirmation: str | None) -> dict:
     directory = team_directory(workspace, "sources")
     data = source.model_dump(mode="json", exclude_none=True)
@@ -65,7 +82,7 @@ def capture(workspace: Path, source: Source, confirmation: str | None) -> dict:
     if confirmation != token:
         raise ValueError("The selection or destination changed. Preview this capture again.")
     directory.mkdir(exist_ok=True)
-    write_complete(directory / f"{source_id}.json", encoded)
+    save_snapshot(directory / f"{source_id}.json", encoded)
     return {**receipt, "status": "saved_on_this_device", "citations": [
         f"{source_id}#{number}" for number in range(1, len(source.sections) + 1)
     ]}

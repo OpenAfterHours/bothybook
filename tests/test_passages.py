@@ -54,6 +54,21 @@ class TeamSources(unittest.TestCase):
         self.assertEqual(FolderNotes(other).passages("RWA")["passages"], [])
         self.assertFalse(list(self.team.rglob("*.sqlite")))
 
+    def test_concurrent_windows_replace_reuses_completed_snapshot(self):
+        from bothybook.files import write_complete
+
+        def concurrent_writer(path, content):
+            write_complete(path, content)
+            locked = PermissionError("The simultaneous replace lost the race")
+            locked.winerror = 5
+            raise locked
+
+        with patch("bothybook.sources.write_complete", side_effect=concurrent_writer) as write:
+            receipt = self.save(self.source)
+            self.assertEqual(self.save(self.source), receipt)
+            write.assert_called_once()
+        self.assertEqual(self.store.read_passage(receipt["citations"][0])["title"], "Decision")
+
     def test_follows_decision_to_guidance_and_legacy_runbook(self):
         runbook = self.store.publish("Runbook", "Variance check K7.")["id"] + "#1"
         guidance = Source(title="Circular", source_type="guidance", sections=[
