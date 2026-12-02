@@ -1,6 +1,7 @@
 from collections.abc import Awaitable, Callable
 from typing import Literal
 from datetime import date
+from importlib.resources import files
 
 from anyio import to_thread
 from mcp.server.fastmcp import FastMCP
@@ -18,6 +19,12 @@ ResolveStore = Callable[[Operation], Awaitable[NoteStore]]
 def register_tools(server: FastMCP, resolve: ResolveStore) -> None:
     """Resolve the caller's store afresh on every operation, including reads."""
     read_only = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
+
+    @server.resource("skill://find-team-evidence/SKILL.md", name="find-team-evidence", mime_type="text/markdown")
+    async def evidence_skill() -> str:
+        """Search team evidence, resolve unfamiliar terms and cite the supporting passages."""
+        await resolve("read")
+        return files("bothybook").joinpath("skills/find-team-evidence/SKILL.md").read_text(encoding="utf-8")
 
     @server.tool(annotations=read_only)
     async def search_notes(query: str, limit: int = 10) -> dict:
@@ -51,7 +58,8 @@ def register_tools(server: FastMCP, resolve: ResolveStore) -> None:
         """Share selected text with the team. First omit confirmation to preview the exact selection,
         omissions and destination. Show the preview to the user. To save their selection, repeat with
         its confirmation. Supply either located text sections with their decisions, procedures and related
-        citations, or the filename and base64 content of a selected document. Share only the intended material."""
+        citations, or the filename and base64 content of a selected document. For a confirmed team alias use
+        source_type="glossary", defines={term, meaning}, and one verbatim section with its citation in related."""
         store = await resolve("write")
         if isinstance(source, FileSelection):
             source = await to_thread.run_sync(source.extract_source)
@@ -60,9 +68,11 @@ def register_tools(server: FastMCP, resolve: ResolveStore) -> None:
     @server.tool(annotations=read_only)
     async def search_passages(query: str, limit: int = 10, source_type: SourceType | None = None,
                               effective_on: date | None = None) -> dict:
-        """Search team sources and notes for evidence using terms, questions or identifiers. Returns
-        cited passages, surrounding text, related citations and unreadable files. Use effective_on
-        for as-of questions. Follow citations with read_passage to inspect the full source section."""
+        """Start with the user's wording. Keep exact identifiers and effective_on dates. Read the
+        strongest passages and related citations with read_passage. If evidence is missing, try one
+        or two follow-up searches using terms found in the team's sources. Verify guessed expansions
+        with citations. If competing meanings affect the answer, ask which applies. Cite the evidence
+        and report gaps. For an explicit definition, offer to save a cited glossary capture."""
         store = await resolve("read")
         return await to_thread.run_sync(store.passages, query, limit, source_type, effective_on)
 

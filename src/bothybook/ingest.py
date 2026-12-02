@@ -15,7 +15,7 @@ from zipfile import BadZipFile, ZipFile
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from .sources import Section, Source, SourceType
+from .sources import FileSourceType, Section, Source
 
 
 class EmailText(HTMLParser):
@@ -126,7 +126,7 @@ class FileSelection(BaseModel):
     filename: str = Field(min_length=1, max_length=255)
     content_base64: str = Field(min_length=1, description="Standard base64 of the selected file")
     title: str | None = None
-    source_type: SourceType | None = None
+    source_type: FileSourceType | None = None
     effective_from: date | None = None
     effective_until: date | None = None
 
@@ -160,7 +160,7 @@ def import_main(argv):
     parser.add_argument("file", type=Path)
     parser.add_argument("--workspace", type=Path, help="Team folder (defaults to the configured folder)")
     parser.add_argument("--title")
-    parser.add_argument("--type", choices=get_args(SourceType))
+    parser.add_argument("--type", choices=get_args(FileSourceType))
     parser.add_argument("--effective-from")
     parser.add_argument("--effective-until", help="First date this source no longer applies")
     parser.add_argument("--confirm", help="Confirmation returned by the preview")

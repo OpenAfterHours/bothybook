@@ -20,4 +20,4 @@ where = ["src"]
 bothybook-notes = "bothybook.desktop:main"
 
 [tool.setuptools.package-data]
-bothybook = ["examples/retrieval.json"]
+bothybook = ["examples/retrieval.json", "skills/find-team-evidence/SKILL.md"]
