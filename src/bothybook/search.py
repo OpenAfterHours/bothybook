@@ -13,12 +13,19 @@ from .files import NOTE_ID
 logger = logging.getLogger(__name__)
 
 
-def _index_path(directory: Path) -> Path:
+def index_path(directory: Path, version: str = "search-v1") -> Path:
     base = os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
-    cache = Path(base) / "bothybook" / "search-v1"
+    cache = Path(base) / "bothybook" / version
     cache.mkdir(mode=0o700, parents=True, exist_ok=True)
     key = hashlib.sha256(os.fsencode(os.path.normcase(directory))).hexdigest()
     return cache / f"{key}.sqlite"
+
+
+def file_signature(path: Path) -> str | None:
+    info = path.stat()
+    if not stat.S_ISREG(info.st_mode):
+        return None
+    return f"{info.st_dev}:{info.st_ino}:{info.st_size}:{info.st_mtime_ns}:{info.st_ctime_ns}"
 
 
 def _refresh(db: sqlite3.Connection, directory: Path) -> int:
@@ -37,10 +44,9 @@ def _refresh(db: sqlite3.Connection, directory: Path) -> int:
                     path = path.resolve(strict=True)
                     if path.parent != directory:
                         continue
-                info = path.stat()
-                if not stat.S_ISREG(info.st_mode):
+                signature = file_signature(path)
+                if signature is None:
                     continue
-                signature = f"{info.st_dev}:{info.st_ino}:{info.st_size}:{info.st_mtime_ns}:{info.st_ctime_ns}"
                 previous = cached.get(note_id)
                 if previous and previous[1] == signature:
                     del cached[note_id]
@@ -139,7 +145,7 @@ def _scan(directory: Path, needle: str, limit: int) -> dict:
 def search_folder(directory: Path, query: str, limit: int) -> dict:
     needle = query.strip().casefold()
     try:
-        return _indexed_search(_index_path(directory), directory, needle, limit)
+        return _indexed_search(index_path(directory), directory, needle, limit)
     except (OSError, sqlite3.DatabaseError) as error:
         logger.warning("Search index unavailable, using file search: %s", error)
         return _scan(directory, needle, limit)

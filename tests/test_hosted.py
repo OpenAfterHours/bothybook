@@ -60,5 +60,18 @@ class HostedContract(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue((await call("bob", "read_note", {"note_id": note_id})).isError)
                 self.assertTrue((await call("bob", "publish_note", {"title": "A", "body": "B"})).isError)
                 self.assertFalse((await call("alice", "read_note", {"note_id": note_id})).isError)
+                source = {"title": "Private to north", "source_type": "email",
+                          "sections": [{"location": "2026-01-19", "text": "Deferred launch."}]}
+                preview = await call("alice", "capture_source", {"source": source})
+                token = json.loads(preview.content[0].text)["confirmation"]
+                saved = await call("alice", "capture_source", {"source": source, "confirmation": token})
+                citation, = json.loads(saved.content[0].text)["citations"]
+                self.assertTrue((await call("bob", "capture_source", {"source": source, "confirmation": token})).isError)
+                self.assertTrue((await call("bob", "read_passage", {"citation": citation})).isError)
+                result = await call("bob", "search_passages", {"query": "launch"})
+                self.assertEqual(json.loads(result.content[0].text)["passages"], [])
                 active.remove("north")
                 self.assertTrue((await call("alice", "read_note", {"note_id": note_id})).isError)
+                self.assertTrue((await call("alice", "search_passages", {"query": "launch"})).isError)
+                self.assertTrue((await call("alice", "read_passage", {"citation": citation})).isError)
+                self.assertTrue((await call("alice", "capture_source", {"source": source, "confirmation": token})).isError)

@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import json
 import os
 import socket
@@ -69,23 +70,42 @@ class LocalContract(unittest.IsolatedAsyncioTestCase):
             workspace = root / "synced folder"
             notes = workspace / "notes"
             notes.mkdir(parents=True)
-            (settings / "folder.txt").write_text(str(workspace), encoding="utf-8")
             pilot_id = "team-note-20261130T110000Z-" + "a" * 32
             (notes / f"{pilot_id}.md").write_text("# Before the rename\n\nChecklist K7.", encoding="utf-8")
             wheel = os.getenv("BOTHYBOOK_TEST_WHEEL")
             params = StdioServerParameters(
                 command="uvx" if wheel else sys.executable,
-                args=["--from", wheel, "bothybook", "stdio"] if wheel else ["-m", "bothybook", "stdio"],
+                args=(["--from", wheel, "bothybook"] if wheel else ["-m", "bothybook"])
+                     + ["stdio", "--workspace", str(workspace)],
                 env={**os.environ, "LOCALAPPDATA": str(root)},
             )
             async with stdio_client(params) as (read, write):
                 async with ClientSession(read, write) as session:
                     self.assertEqual((await session.initialize()).serverInfo.name, "bothybook")
                     names = {tool.name for tool in (await session.list_tools()).tools}
-                    self.assertEqual(names, {"publish_note", "read_note", "search_notes"})
+                    self.assertEqual(names, {"publish_note", "read_note", "search_notes",
+                                             "capture_source", "search_passages", "read_passage"})
                     found = await session.call_tool("search_notes", {"query": "k7"})
                     self.assertEqual(json.loads(found.content[0].text)["notes"][0]["id"], pilot_id)
                     result = await session.call_tool("publish_note", {"title": "Handover", "body": "Ready."})
                     self.assertFalse(result.isError)
                     note_id = json.loads(result.content[0].text)["id"]
                     self.assertEqual(FolderNotes(workspace).read(note_id)["markdown"], "# Handover\n\nReady.\n")
+
+                    selection = {"title": "Launch decision", "source_type": "message",
+                                 "sections": [{"location": "Launch channel, 10:15", "text": "Ship after ledger validation."}]}
+                    preview = await session.call_tool("capture_source", {"source": selection})
+                    self.assertFalse(preview.isError, preview.content)
+                    confirmation = json.loads(preview.content[0].text)["confirmation"]
+                    saved = await session.call_tool("capture_source", {"source": selection, "confirmation": confirmation})
+                    self.assertFalse(saved.isError, saved.content)
+                    citations = json.loads(saved.content[0].text)["citations"]
+                    found = await session.call_tool("search_passages", {"query": "When do we ship?"})
+                    self.assertFalse(found.isError, found.content)
+                    self.assertEqual(json.loads(found.content[0].text)["passages"][0]["citation"], citations[0])
+                    read = await session.call_tool("read_passage", {"citation": citations[0]})
+                    self.assertEqual(json.loads(read.content[0].text)["section"]["text"], "Ship after ledger validation.")
+                    attachment = {"filename": "launch.md", "content_base64": base64.b64encode(b"Use K8.").decode()}
+                    uploaded = await session.call_tool("capture_source", {"source": attachment})
+                    self.assertFalse(uploaded.isError, uploaded.content)
+                    self.assertEqual(json.loads(uploaded.content[0].text)["source"]["sections"][0]["text"], "Use K8.")

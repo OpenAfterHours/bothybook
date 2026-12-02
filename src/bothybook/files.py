@@ -18,3 +18,12 @@ def write_complete(path: Path, text: str) -> None:
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
+
+
+def team_directory(workspace: Path, name: str) -> Path:
+    if not workspace.is_dir():
+        raise ValueError("The team folder is unavailable.")
+    directory = workspace / name
+    if directory.resolve() != directory:
+        raise ValueError(f"The {name} directory must be inside the selected team folder.")
+    return directory

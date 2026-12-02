@@ -1,11 +1,14 @@
 from collections.abc import Awaitable, Callable
 from typing import Literal
+from datetime import date
 
 from anyio import to_thread
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
+from .ingest import FileSelection
 from .notes import NoteStore
+from .sources import Source, SourceType
 
 
 Operation = Literal["read", "write"]
@@ -42,3 +45,29 @@ def register_tools(server: FastMCP, resolve: ResolveStore) -> None:
         if not body or len(body) > 50000:
             raise ValueError("Supply a note of 1 to 50,000 characters.")
         return await to_thread.run_sync(store.publish, title, body)
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True))
+    async def capture_source(source: Source | FileSelection, confirmation: str | None = None) -> dict:
+        """Share selected text with the team. First omit confirmation to preview the exact selection,
+        omissions and destination. Show the preview to the user. To save their selection, repeat with
+        its confirmation. Supply either located text sections with their decisions, procedures and related
+        citations, or the filename and base64 content of a selected document. Share only the intended material."""
+        store = await resolve("write")
+        if isinstance(source, FileSelection):
+            source = await to_thread.run_sync(source.extract_source)
+        return await to_thread.run_sync(store.capture, source, confirmation)
+
+    @server.tool(annotations=read_only)
+    async def search_passages(query: str, limit: int = 10, source_type: SourceType | None = None,
+                              effective_on: date | None = None) -> dict:
+        """Search team sources and notes for evidence using terms, questions or identifiers. Returns
+        cited passages, surrounding text, related citations and unreadable files. Use effective_on
+        for as-of questions. Follow citations with read_passage to inspect the full source section."""
+        store = await resolve("read")
+        return await to_thread.run_sync(store.passages, query, limit, source_type, effective_on)
+
+    @server.tool(annotations=read_only)
+    async def read_passage(citation: str) -> dict:
+        """Read a full shared section, its source location, attached interpretation and related citations."""
+        store = await resolve("read")
+        return await to_thread.run_sync(store.read_passage, citation)
