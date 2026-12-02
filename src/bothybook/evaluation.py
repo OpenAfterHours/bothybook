@@ -33,6 +33,7 @@ class Question(BaseModel):
 
 class Suite(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    vocabulary: list[list[str]] = Field(default_factory=list)
     sources: dict[str, Source] = Field(default_factory=dict)
     questions: list[Question] = Field(min_length=1)
 
@@ -74,11 +75,15 @@ def run_suite(suite: Suite, workspace: Path | None, limit: int) -> dict:
             folder = Path(temporary) / "sample-team"
             folder.mkdir()
             store = FolderNotes(folder, passage_cache=Path(temporary) / "index.sqlite")
+            if suite.vocabulary:
+                (folder / "vocabulary.json").write_text(json.dumps(suite.vocabulary), encoding="utf-8")
             aliases = {}
             for name, source in suite.sources.items():
                 preview = store.capture(source)
                 aliases[name] = store.capture(source, preview["confirmation"])["id"]
             return evaluate(store, suite.questions, limit, aliases)
+    if suite.vocabulary:
+        raise ValueError("Put fixture vocabulary alongside sample sources. Live suites use the team vocabulary.")
     if workspace is None or not workspace.is_dir():
         raise ValueError("Supply the labelled team's existing folder with --workspace.")
     return evaluate(FolderNotes(workspace), suite.questions, limit, {})

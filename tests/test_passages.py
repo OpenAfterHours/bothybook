@@ -77,7 +77,7 @@ class TeamSources(unittest.TestCase):
         rule, = self.save(guidance)["citations"]
         self.source.sections[0].related = [rule, runbook]
         decision, = self.save(self.source)["citations"]
-        hit, = self.store.passages("Reconciliation", source_type="transcript")["passages"]
+        hit, = self.store.passages("Reconcile", source_type="transcript")["passages"]
         self.assertEqual((hit["citation"], hit["related"]), (decision, [rule, runbook]))
         self.assertEqual(hit["procedure"], "Run check K7.")
         self.assertEqual(self.store.read_passage(hit["related"][0])["section"]["location"], "§4(b)")
@@ -103,6 +103,7 @@ class TeamSources(unittest.TestCase):
         self.save(Source(title="Close", source_type="document",
                          sections=[Section(location="§1", text=content)]))
         self.store.publish("Other close", "Use CRR-24 for the other ledger.")
+        (self.team / "vocabulary.json").write_text('[["RWA", "risk-weighted assets"]]', encoding="utf-8")
         self.assertIn("risk-weighted assets", self.store.passages("RWA")["passages"][0]["text"])
         hits = self.store.passages("Which ledger uses CRR-42?")["passages"]
         self.assertTrue(hits)
@@ -112,16 +113,16 @@ class TeamSources(unittest.TestCase):
     def test_refresh_reuses_cache_and_drops_deleted_or_unreadable_data(self):
         receipt = self.save(self.source)
         path = self.team / receipt["file"]
-        self.assertTrue(self.store.passages("RWA")["passages"])
+        self.assertTrue(self.store.passages("ledger")["passages"])
         with patch("bothybook.passages.load_source", side_effect=AssertionError("reloaded an unchanged source")):
-            self.assertTrue(self.store.passages("RWA")["passages"])
+            self.assertTrue(self.store.passages("ledger")["passages"])
         original = path.read_bytes()
         path.write_bytes(original.replace(b"approved", b"unreviewed"))
-        self.assertEqual(self.store.passages("RWA"), {"passages": [], "unreadable_files": [receipt["file"]]})
+        self.assertEqual(self.store.passages("ledger"), {"passages": [], "unreadable_files": [receipt["file"]]})
         path.write_bytes(original)
-        self.assertTrue(self.store.passages("RWA")["passages"])
+        self.assertTrue(self.store.passages("ledger")["passages"])
         path.unlink()
-        self.assertEqual(self.store.passages("RWA"), {"passages": [], "unreadable_files": []})
+        self.assertEqual(self.store.passages("ledger"), {"passages": [], "unreadable_files": []})
         note = self.store.publish("Morning", "Original rate")
         self.assertTrue(self.store.passages("Original")["passages"])
         (self.team / note["file"]).write_text("# Revised\nReplacement term", encoding="utf-8")
@@ -131,19 +132,19 @@ class TeamSources(unittest.TestCase):
     def test_readonly_cache_and_concurrent_search(self):
         ref, = self.save(self.source)["citations"]
         with ThreadPoolExecutor(max_workers=3) as pool:
-            results = list(pool.map(self.store.passages, ["RWA"] * 3))
+            results = list(pool.map(self.store.passages, ["ledger"] * 3))
         self.assertTrue(all(result["passages"][0]["citation"] == ref for result in results))
         with patch("bothybook.passages.index_path", side_effect=PermissionError("read-only cache")):
             with self.assertLogs("bothybook.passages", level="WARNING"):
-                self.assertEqual(self.store.passages("RWA")["passages"][0]["citation"], ref)
+                self.assertEqual(self.store.passages("ledger")["passages"][0]["citation"], ref)
 
     def test_evaluation_detects_missing_passage_wrong_quote_and_unanswerable_hit(self):
         ref, = self.save(self.source)["citations"]
         questions = [
-            Question(query="RWA", required=[Evidence(citation=ref, contains="Missing clause")]),
-            Question(query="RWA", required=[Evidence(citation=ref), Evidence(citation=ref + "2")]),
-            Question(query="RWA", required=[]),
-            Question(query="RWA", required=[Evidence(citation=ref)], forbidden=[Evidence(citation=ref)]),
+            Question(query="ledger", required=[Evidence(citation=ref, contains="Missing clause")]),
+            Question(query="ledger", required=[Evidence(citation=ref), Evidence(citation=ref + "2")]),
+            Question(query="ledger", required=[]),
+            Question(query="ledger", required=[Evidence(citation=ref)], forbidden=[Evidence(citation=ref)]),
         ]
         report = evaluate(self.store, questions, 1, {})
         self.assertEqual(report["passed"], 0)

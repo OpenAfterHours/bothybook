@@ -11,9 +11,11 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .files import NOTE_ID, write_complete, team_directory
+from .vocabulary import contains_phrase, words
 
 
-SourceType = Literal["message", "email", "transcript", "document", "regulation", "guidance", "decision", "runbook", "note"]
+FileSourceType = Literal["message", "email", "transcript", "document", "regulation", "guidance", "decision", "runbook", "note"]
+SourceType = Literal[FileSourceType, "glossary"]
 SOURCE_ID = re.compile(r"source-[0-9a-f]{64}")
 CITATION = rf"(?:{SOURCE_ID.pattern}|{NOTE_ID.pattern})#[1-9][0-9]{{0,8}}"
 Reference = Annotated[str, Field(pattern=rf"^{CITATION}$")]
@@ -35,6 +37,12 @@ class Section(BaseModel):
         return value
 
 
+class Definition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    term: str = Field(min_length=1, max_length=200)
+    meaning: str = Field(min_length=1, max_length=200)
+
+
 class Source(BaseModel):
     model_config = ConfigDict(extra="forbid")
     title: str = Field(min_length=1, max_length=200)
@@ -43,9 +51,22 @@ class Source(BaseModel):
     effective_from: date | None = None
     effective_until: date | None = None
     omissions: list[str] = Field(default_factory=list)
+    defines: Definition | None = Field(default=None, description=(
+        "For a glossary capture, supply the term and its meaning, one verbatim section "
+        "containing both, and that section's supporting citation in related."
+    ))
 
     @model_validator(mode="after")
     def check_fields(self):
+        if (self.source_type == "glossary") != (self.defines is not None):
+            raise ValueError("A glossary capture requires a term and meaning in defines.")
+        if self.defines is not None:
+            if len(self.sections) != 1 or len(self.sections[0].related) != 1:
+                raise ValueError("Supply one quoted section with its one supporting citation.")
+            term, meaning = words(self.defines.term), words(self.defines.meaning)
+            quote = words(self.sections[0].text)
+            if term == meaning or not (contains_phrase(quote, term) and contains_phrase(quote, meaning)):
+                raise ValueError("The quote must include both the distinct term and its meaning.")
         if not self.title.strip():
             raise ValueError("Supply a title.")
         if self.effective_from and self.effective_until and self.effective_from >= self.effective_until:
@@ -71,6 +92,21 @@ def save_snapshot(path: Path, content: str) -> None:
 
 def capture(workspace: Path, source: Source, confirmation: str | None) -> dict:
     directory = team_directory(workspace, "sources")
+    if source.defines is not None:
+        section = source.sections[0]
+        evidence = read_passage(workspace, section.related[0])
+        if section.text not in evidence["section"]["text"]:
+            raise ValueError("Use a verbatim definition from the cited section in this workspace.")
+        # Derive the location and validity from the evidence on both preview and commit.
+        for key in ("effective_from", "effective_until"):
+            requested = getattr(source, key)
+            if requested is not None and requested.isoformat() != evidence.get(key):
+                raise ValueError("A glossary entry inherits the effective dates of its evidence.")
+        source = source.model_copy(update={
+            "sections": [section.model_copy(update={"location": evidence["section"]["location"]})],
+            "effective_from": date.fromisoformat(evidence["effective_from"]) if evidence.get("effective_from") else None,
+            "effective_until": date.fromisoformat(evidence["effective_until"]) if evidence.get("effective_until") else None,
+        })
     data = source.model_dump(mode="json", exclude_none=True)
     encoded = json.dumps(data, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
     source_id = "source-" + hashlib.sha256(encoded.encode()).hexdigest()
