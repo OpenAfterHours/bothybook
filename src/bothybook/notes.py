@@ -1,13 +1,10 @@
-import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Protocol
 from uuid import uuid4
 
-from .files import write_complete
-
-
-NOTE_ID = re.compile(r"team-note-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{32}")
+from .files import NOTE_ID, write_complete
+from .search import search_folder
 
 
 class NoteStore(Protocol):
@@ -49,31 +46,6 @@ class FolderNotes:
 
     def search(self, query: str, limit: int) -> dict:
         directory = self.directory()
-        needle = query.strip().casefold()
-        matches = []
-        skipped = 0
         if not directory.exists():
-            return {"notes": matches, "unreadable_files_encountered": skipped}
-        for path in sorted(directory.iterdir(), reverse=True):
-            if path.suffix != ".md" or not NOTE_ID.fullmatch(path.stem):
-                continue
-            try:
-                if path.resolve().parent != directory or not path.is_file():
-                    continue
-                content = path.read_text(encoding="utf-8")
-            except (OSError, UnicodeError):
-                skipped += 1
-                continue
-            if needle not in content.casefold():
-                continue
-            lines = content.splitlines()
-            excerpt = next((line for line in lines[1:] if line.strip() and needle in line.casefold()), "")
-            matches.append({
-                "id": path.stem,
-                "title": lines[0].removeprefix("# ") if lines else "",
-                "file": f"notes/{path.name}",
-                "excerpt": excerpt[:240],
-            })
-            if len(matches) == limit:
-                break
-        return {"notes": matches, "unreadable_files_encountered": skipped}
+            return {"notes": [], "unreadable_files_encountered": 0}
+        return search_folder(directory, query, limit)

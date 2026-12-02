@@ -1,5 +1,9 @@
+import re
 import tempfile
 from pathlib import Path
+
+
+NOTE_ID = re.compile(r"team-note-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{32}")
 
 
 def write_complete(path: Path, text: str) -> None:
