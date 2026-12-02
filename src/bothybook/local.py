@@ -6,6 +6,8 @@ import sqlite3
 import subprocess
 import sys
 from contextlib import closing
+from functools import partial
+from pathlib import Path
 
 import uvicorn
 from mcp.server.fastmcp import FastMCP
@@ -78,19 +80,33 @@ def show_connection(url: str):
     window.mainloop()
 
 
-async def local_notes(operation):
-    folder = remembered_folder()
+async def local_notes(operation, workspace: Path | None = None):
+    folder = workspace or remembered_folder()
     if folder is None or not folder.is_dir():
         raise ValueError("Choose your team folder using bothybook setup.")
     return FolderNotes(folder)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="bothybook local MCP server")
+    if sys.argv[1:2] == ["import"]:
+        from .ingest import import_main
+        return import_main(sys.argv[2:])
+    if sys.argv[1:2] == ["evaluate"]:
+        from .evaluation import evaluate_main
+        return evaluate_main(sys.argv[2:])
+    parser = argparse.ArgumentParser(description="bothybook local MCP server",
+                                     epilog="Use bothybook import --help or bothybook evaluate --help for file capture and retrieval checks.")
     parser.add_argument("mode", choices=["serve", "stdio", "setup", "connect"], nargs="?", default="serve",
                         help="serve (default) starts local HTTP, stdio is launched by an agent")
     parser.add_argument("--port", type=int, default=PORT, help="Local HTTP port (default 8765)")
+    parser.add_argument("--workspace", type=Path, help="Use this team folder for this server process")
     args = parser.parse_args()
+    if args.workspace is not None:
+        if args.mode not in {"stdio", "serve"}:
+            parser.error("--workspace applies to the stdio or serve process.")
+        args.workspace = args.workspace.resolve()
+        if not args.workspace.is_dir():
+            parser.error("--workspace must be an existing team folder.")
     if not 1 <= args.port <= 65535:
         parser.error("Choose a port from 1 to 65535.")
     if args.mode == "setup":
@@ -107,11 +123,11 @@ def main():
             allowed_origins=[f"http://{HOST}:{args.port}", f"http://localhost:{args.port}"],
         ),
     )
-    register_tools(mcp, local_notes)
+    register_tools(mcp, partial(local_notes, workspace=args.workspace))
     if args.mode == "stdio":
         mcp.run(transport="stdio")
         return
-    selected = remembered_folder()
+    selected = args.workspace or remembered_folder()
     if selected is None or not selected.is_dir():
         choose_folder()
     app = authenticated(mcp.streamable_http_app(), local_token())

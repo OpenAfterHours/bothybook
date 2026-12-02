@@ -1,0 +1,144 @@
+{
+  "sources": {
+    "guidance": {
+      "title": "Sample reporting guidance",
+      "source_type": "guidance",
+      "sections": [
+        {
+          "location": "Example circular, \u00a74",
+          "text": "Reconcile the risk-weighted assets total at reporting close. Retain the variance explanation."
+        }
+      ],
+      "effective_from": "2025-01-01"
+    },
+    "former": {
+      "title": "Former reporting guidance",
+      "source_type": "guidance",
+      "sections": [
+        {
+          "location": "Earlier circular, \u00a72",
+          "text": "Reconcile the risk-weighted assets total quarterly using the provisional ledger."
+        }
+      ],
+      "effective_until": "2025-01-01"
+    },
+    "runbook": {
+      "title": "Reporting close procedure",
+      "source_type": "runbook",
+      "sections": [
+        {
+          "location": "Example controls, \u00a71",
+          "text": "Run reconciliation check K7 against the approved ledger for risk-weighted assets. Store its variance output with the sign-off."
+        }
+      ]
+    },
+    "similar": {
+      "title": "Separate control",
+      "source_type": "runbook",
+      "sections": [
+        {
+          "location": "Example controls, \u00a72",
+          "text": "K70 validates the counterparty extract."
+        }
+      ]
+    },
+    "meeting": {
+      "title": "Launch meeting",
+      "source_type": "transcript",
+      "sections": [
+        {
+          "location": "00:12:07",
+          "text": "The team postponed the launch until the billing migration is complete."
+        }
+      ]
+    },
+    "exceptions": {
+      "title": "Operational exceptions",
+      "source_type": "document",
+      "sections": [
+        {
+          "location": "Operations manual, page 18",
+          "text": "Record the ledger owner, review date and archived balances for every reporting cycle. Record the ledger owner, review date and archived balances for every reporting cycle. Record the ledger owner, review date and archived balances for every reporting cycle. Record the ledger owner, review date and archived balances for every reporting cycle. Record the ledger owner, review date and archived balances for every reporting cycle. Record the ledger owner, review date and archived balances for every reporting cycle. Record the ledger owner, review date and archived balances for every reporting cycle. Record the ledger owner, review date and archived balances for every reporting cycle. Record the ledger owner, review date and archived balances for every reporting cycle. Record the ledger owner, review date and archived balances for every reporting cycle. Record the ledger owner, review date and archived balances for every reporting cycle. Record the ledger owner, review date and archived balances for every reporting cycle. Record the ledger owner, review date and archived balances for every reporting cycle. Record the ledger owner, review date and archived balances for every reporting cycle. Record the ledger owner, review date and archived balances for every reporting cycle. Record the ledger owner, review date and archived balances for every reporting cycle. Record the ledger owner, review date and archived balances for every reporting cycle. Record the ledger owner, review date and archived balances for every reporting cycle. Exception: dormant portfolios require a second reviewer before submission. Record the ledger owner, review date and archived balances for every reporting cycle. Record the ledger owner, review date and archived balances for every reporting cycle. Record the ledger owner, review date and archived balances for every reporting cycle. Record the ledger owner, review date and archived balances for every reporting cycle. Record the ledger owner, review date and archived balances for every reporting cycle. Record the ledger owner, review date and archived balances for every reporting cycle. Record the ledger owner, review date and archived balances for every reporting cycle. Record the ledger owner, review date and archived balances for every reporting cycle. Record the ledger owner, review date and archived balances for every reporting cycle. Record the ledger owner, review date and archived balances for every reporting cycle. Record the ledger owner, review date and archived balances for every reporting cycle. Record the ledger owner, review date and archived balances for every reporting cycle. "
+        }
+      ]
+    }
+  },
+  "questions": [
+    {
+      "query": "Which K7 check do we run?",
+      "required": [
+        {
+          "citation": "runbook#1",
+          "contains": "K7"
+        }
+      ]
+    },
+    {
+      "query": "Why reconcile RWA and which control runs at close?",
+      "required": [
+        {
+          "citation": "guidance#1"
+        },
+        {
+          "citation": "runbook#1"
+        }
+      ],
+      "effective_on": "2025-02-01",
+      "forbidden": [
+        {
+          "citation": "former#1"
+        }
+      ]
+    },
+    {
+      "query": "RWA",
+      "required": [
+        {
+          "citation": "former#1"
+        }
+      ],
+      "source_type": "guidance",
+      "effective_on": "2024-12-31",
+      "forbidden": [
+        {
+          "citation": "guidance#1"
+        }
+      ]
+    },
+    {
+      "query": "Who reviews dormant portfolios?",
+      "required": [
+        {
+          "citation": "exceptions#1",
+          "contains": "dormant portfolios require a second reviewer"
+        }
+      ]
+    },
+    {
+      "query": "What delayed the launch?",
+      "required": [
+        {
+          "citation": "meeting#1",
+          "contains": "billing migration"
+        }
+      ]
+    },
+    {
+      "query": "K70",
+      "required": [
+        {
+          "citation": "similar#1"
+        }
+      ],
+      "forbidden": [
+        {
+          "citation": "runbook#1"
+        }
+      ]
+    },
+    {
+      "query": "Which ledger check uses K71?",
+      "required": []
+    }
+  ]
+}

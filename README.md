@@ -24,6 +24,8 @@ Choose the folder once, then add a command/stdio MCP server in the local agent. 
 
 Where pip is available, install the package in your usual environment with `python -m pip install .` or install the downloaded wheel. Run `python -m bothybook` for HTTP or `python -m bothybook stdio` for agent-managed startup. The desktop and folder picker use Tk. The desktop notes window can also be opened from the source checkout by double-clicking `desktop/bothybook.pyw` with standard Windows Python.
 
+For a headless client such as Codex, point the process at an existing team folder with `uvx --from . bothybook stdio --workspace "/data/Finance"`. Each server serves its configured folder. A channel agent can be given its own team folder using the same command.
+
 ### What the agent can do
 
 | Tool | Result |
@@ -31,8 +33,77 @@ Where pip is available, install the package in your usual environment with `pyth
 | `publish_note(title, body)` | Saves a new Markdown note and returns its stable ID and relative file path. |
 | `search_notes(query, limit)` | Finds notes by title or body and returns IDs, titles, excerpts and relative paths. |
 | `read_note(note_id)` | Returns the contents and citation for that note in the caller’s workspace. |
+| `capture_source(source, confirmation?)` | Previews the exact selection and destination. Repeating the call with the preview confirmation saves it and returns section citations. |
+| `search_passages(query, limit?, source_type?, effective_on?)` | Searches captured sources and existing notes, returning ranked evidence, context, related citations and any unreadable files. |
+| `read_passage(citation)` | Opens the complete shared section, its original location, effective dates, decisions, procedures and omissions. |
 
 The local adapter stores each new note in its own file under `notes/`. Existing pilot filenames and IDs remain readable. Each publish creates a fresh note. Revision history, named checkpoints and querying Parquet/DuckLake are planned extensions.
+
+### Capture a decision from a meeting or email
+
+Ask your agent, “Share just the launch decision from this email with the Launch team. Show me what will be shared.” The agent supplies the selected text and a source location to `capture_source`. For example, the following input previews one excerpt.
+
+```json
+{
+  "source": {
+    "title": "Launch date decision",
+    "source_type": "email",
+    "sections": [{
+      "location": "Launch thread, 9 January 2026, 10:15 UTC",
+      "text": "We will ship after the billing migration is complete.",
+      "decision": "Defer launch until the billing migration completes."
+    }]
+  }
+}
+```
+
+Show the user the workspace, selected text, interpretations and any omissions from the preview. After they choose to share it, call the tool again with the same source and the returned confirmation. Changing either the material or the workspace invalidates the confirmation. Retries with identical content return the same citations. A colleague can read the shared excerpt even if the original email is private.
+
+Use one section per cited excerpt. A location can be a page, timestamp, message permalink or other identifier for the original material. A section can include a team-authored `decision` or `procedure` and a list of `related` citations from previous captures or passage searches. For example, a reporting decision can link the regulatory clause to the runbook that implements it. Each citation opens in the caller’s authorised space.
+
+Clients with a selected file can call the same `capture_source` tool with `filename` and `content_base64` in the `source` object. The service extracts the file and previews the shared text. For large files on your machine, the CLI reads the file directly. Preview it, then repeat with the confirmation.
+
+```console
+bothybook import quarter-close.pdf --workspace "/data/Finance" --type guidance --effective-from 2025-01-01
+bothybook import quarter-close.pdf --workspace "/data/Finance" --type guidance --effective-from 2025-01-01 --confirm <confirmation>
+```
+
+The importer accepts UTF-8 text and Markdown, timed VTT/SRT transcripts, EML email, DOCX body paragraphs and tables, and PDFs with extractable text. It retains page numbers, paragraph numbers, timestamps or the email date as available. Check the preview for missing text, attachments and unsupported content. Scanned pages require external OCR. For a private document, use the agent’s selected-excerpt workflow to share only the intended passages. The importer saves captured text and citations in `sources/` as portable JSON. Import a revised selection as a new capture to preserve earlier citations.
+
+### Find evidence for a question
+
+Use `search_passages` for questions such as “Why do we reconcile RWA at quarter-end?” The device-local SQLite FTS5 index ranks passages with BM25, English stemming and team vocabulary. When a question names a control such as `K7`, results must match that identifier or a configured synonym. The results include offsets into the source section, nearby text and attached interpretations. Use `read_passage` to see the full section or follow a related citation. A source may have multiple matching passages.
+
+The built-in vocabulary includes “RWA” and “risk-weighted assets”. Add a `vocabulary.json` file to the team folder to teach all synced devices more terms, for example `[["EAD", "exposure at default"]]`. Search uses updated vocabulary on the next query. To restrict evidence to a category, set `source_type` to a value such as `regulation`, `guidance` or `runbook`. To ask an as-of question, set `effective_on` to an ISO date. Validity begins on `effective_from` and ends **before** `effective_until`. An omitted bound is open. Undated results include null bounds so the agent can identify them.
+
+Passage search checks the shared files for changes on each query and caches passages separately under `bothybook/passages-v1` in the device cache. With a read-only cache, it builds the index in memory for that search. Changed or unreadable captures are reported by filename. Results reflect the files that have synced to this device.
+
+### Measure retrieval on team questions
+
+Run the seven bundled sample questions against a disposable team folder.
+
+```console
+bothybook evaluate --demo --limit 3
+```
+
+For a real team, collect questions in the team’s own words and have a reviewer mark **every** section needed for an answer. Copy citations from `read_passage` or the capture receipt. Include a short verbatim `contains` string when the required evidence is a specific clause in a long section.
+
+```json
+{
+  "questions": [{
+    "query": "Which reconciliation applies at this close?",
+    "effective_on": "2025-03-31",
+    "required": [{"citation": "<guidance citation>", "contains": "variance explanation"},
+                 {"citation": "<runbook citation>"}],
+    "forbidden": [{"citation": "<superseded guidance citation>"}]
+  }, {
+    "query": "What is the policy for a topic absent from our sources?",
+    "required": []
+  }]
+}
+```
+
+Run `bothybook evaluate questions.json --workspace "/data/Finance" --limit 5`. The JSON report lists the returned citations, missed evidence and forbidden hits for each question. `all_evidence_at_k` is the fraction of answerable questions for which **every** required passage appears in the first K. Empty required lists expect zero results. Median and p95 latency include the file refresh and any indexing during each search. The command exits with status 1 for a failed question and 2 for an invalid suite or setup failure.
 
 ### Local search
 
@@ -44,7 +115,7 @@ Each workspace has a separate, rebuildable index containing note text under `bot
 
 ## Future paid hosting
 
-The intended managed experience is a single HTTPS MCP address: a team owner subscribes, connects storage and invites colleagues. Colleagues sign in from their agent and can use the same three tools without installing Python or keeping a laptop server running.
+The intended managed experience is a single HTTPS MCP address: a team owner subscribes, connects storage and invites colleagues. Colleagues sign in from their agent and can use the same tools without installing Python or keeping a laptop server running.
 
 The initial project includes a hosted ASGI application factory and the shared tools. The managed product still needs an identity provider, membership and subscription records, a storage connector and deployment.
 

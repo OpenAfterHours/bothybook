@@ -1,10 +1,15 @@
-from datetime import datetime, timezone
+from __future__ import annotations
+
+from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 from uuid import uuid4
 
-from .files import NOTE_ID, write_complete
+from .files import NOTE_ID, write_complete, team_directory
 from .search import search_folder
+
+if TYPE_CHECKING:
+    from .sources import Source, SourceType
 
 
 class NoteStore(Protocol):
@@ -12,20 +17,32 @@ class NoteStore(Protocol):
 
     def publish(self, title: str, body: str) -> dict: ...
     def read(self, note_id: str) -> dict: ...
+    def capture(self, source: Source, confirmation: str | None) -> dict: ...
+    def passages(self, query: str, limit: int, source_type: SourceType | None, effective_on: date | None) -> dict: ...
+    def read_passage(self, citation: str) -> dict: ...
     def search(self, query: str, limit: int) -> dict: ...
 
 
 class FolderNotes:
-    def __init__(self, workspace: Path):
+    def __init__(self, workspace: Path, *, passage_cache: Path | None = None):
         self.workspace = workspace.resolve()
+        self.passage_cache = passage_cache
 
     def directory(self) -> Path:
-        if not self.workspace.is_dir():
-            raise ValueError("The team folder is unavailable.")
-        directory = self.workspace / "notes"
-        if directory.resolve() != directory:
-            raise ValueError("The notes directory must be inside the selected team folder.")
-        return directory
+        return team_directory(self.workspace, "notes")
+
+    def capture(self, source: Source, confirmation: str | None = None) -> dict:
+        from .sources import capture
+        return capture(self.workspace, source, confirmation)
+
+    def passages(self, query: str, limit: int = 10, source_type: SourceType | None = None,
+                 effective_on: date | None = None) -> dict:
+        from .passages import search_passages
+        return search_passages(self.workspace, query, limit, source_type, effective_on, self.passage_cache)
+
+    def read_passage(self, citation: str) -> dict:
+        from .sources import read_passage
+        return read_passage(self.workspace, citation)
 
     def publish(self, title: str, body: str) -> dict:
         directory = self.directory()
