@@ -10,6 +10,10 @@ readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["mcp>=1.29.0,<2", "uvicorn>=0.31.1", "starlette>=0.27", "anyio>=4.5", "pydantic>=2.11,<3", "pypdf>=6.0,<8"]
 
+[project.urls]
+Repository = "https://github.com/OpenAfterHours/bothybook"
+Releases = "https://github.com/OpenAfterHours/bothybook/releases"
+
 [project.scripts]
 bothybook = "bothybook.local:main"
 

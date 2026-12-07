@@ -147,3 +147,7 @@ uv build
 ```
 
 CI builds the distribution and launches its wheel through `uvx` on Windows and Linux. The tests exercise pilot-note compatibility, MCP discovery and publishing, authenticated workspace separation and entitlement withdrawal using test accounts. The hosted tests run in-process with a test verifier and storage adapter. No deployment or billing account is required.
+
+### Releasing
+
+Releases go to [PyPI](https://pypi.org/project/bothybook/) through the Release workflow (`.github/workflows/workflow.yml`), which PyPI trusts as the package's publisher. In Claude Code, run `/release` with `patch`, `minor`, `major` or an explicit version such as `0.2.0`. Without Claude Code, open Actions → Release → Run workflow on `main` and enter the same value. In one run, the workflow tests `main`, sets the version in `pyproject.toml`, commits and tags `vX.Y.Z`, publishes the sdist and wheel, and creates the GitHub release. It releases what is on `main`, so merge changes first.
