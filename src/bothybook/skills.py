@@ -189,7 +189,8 @@ def personal_skills(directories: Iterable[Path]) -> PersonalSkills:
 
 def team_skills(workspace: Path) -> tuple[list[Skill], list[str]]:
     try:
-        directory = team_directory(workspace, "skills")
+        # Resolve first, as FolderNotes does: a link or short name in the path to the team folder is fine.
+        directory = team_directory(workspace.resolve(), "skills")
     except ValueError as error:
         return [], [f"Team skills unavailable: {error}"]
     return scan(directory, "team")

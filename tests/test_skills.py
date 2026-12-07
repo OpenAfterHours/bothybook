@@ -122,6 +122,15 @@ class Discovery(unittest.TestCase):
         self.assertEqual(len(skipped), 2)
         self.assertTrue(all("not a link" in reason for reason in skipped))
 
+    def test_a_team_folder_reached_through_a_link_keeps_its_skills(self):
+        skill(self.root / "real" / "Finance" / "skills", "quarter-close")
+        try:
+            (self.root / "alias").symlink_to(self.root / "real", target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("This system cannot create links.")
+        found, skipped = team_skills(self.root / "alias" / "Finance")
+        self.assertEqual(([item.name for item in found], skipped), (["quarter-close"], []))
+
     def test_a_skills_file_instead_of_a_folder_is_reported(self):
         team = self.root / "Finance"
         team.mkdir()
