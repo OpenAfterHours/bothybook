@@ -24,7 +24,7 @@ Choose the folder once, then add a command/stdio MCP server in the local agent. 
 
 Where pip is available, install the package in your usual environment with `python -m pip install .` or install the downloaded wheel. Run `python -m bothybook` for HTTP or `python -m bothybook stdio` for agent-managed startup. The desktop and folder picker use Tk. The desktop notes window can also be opened from the source checkout by double-clicking `desktop/bothybook.pyw` with standard Windows Python.
 
-For a headless client such as Codex, point the process at an existing team folder with `uvx --from . bothybook stdio --workspace "/data/Finance"`. Each server serves its configured folder. A channel agent can be given its own team folder using the same command.
+For a headless client such as Codex, point the process at an existing team folder with `uvx --from . bothybook stdio --workspace "/data/Finance"`. Each server serves its configured folder. A channel agent can be given its own team folder using the same command. To load personal skills kept outside bothybook's settings folder, add `--skills-dir` and the folder. See [Add your own skills](#add-your-own-skills).
 
 ### What the agent can do
 
@@ -36,6 +36,8 @@ For a headless client such as Codex, point the process at an existing team folde
 | `capture_source(source, confirmation?)` | Previews the exact selection and destination. Repeating the call with the preview confirmation saves it and returns section citations. |
 | `search_passages(query, limit?, source_type?, effective_on?)` | Searches captured sources and existing notes, returning ranked evidence, context, related citations and any unreadable files. |
 | `read_passage(citation)` | Opens the complete shared section, its original location, effective dates, decisions, procedures and omissions. |
+| `list_skills()` | Lists the skills for this workspace from bothybook, the user and the team, and explains any it skipped. |
+| `read_skill(name)` | Returns a skill's `SKILL.md` guidance. |
 
 The local adapter stores each new note in its own file under `notes/`. Existing pilot filenames and IDs remain readable. Each publish creates a fresh note. Revision history, named checkpoints and querying Parquet/DuckLake are planned extensions.
 
@@ -82,9 +84,70 @@ Passage search checks the shared files for changes on each query and caches pass
 
 The portable skill teaches the agent to start with the user's words, read the evidence, and try up to two follow-up searches using terminology it discovers. For example, a meeting might explain that Project Lantern refers to the billing migration. The agent can use that phrase to find the runbook, then cite both the meeting and the procedure. [Find team evidence](src/bothybook/skills/find-team-evidence/SKILL.md)
 
-For a file-based skill client, copy the `find-team-evidence` folder into the client's skills directory. The wheel also includes the same file. On the current MCP 1.x server clients can list and read it as the Markdown resource `skill://find-team-evidence/SKILL.md`. This uses standard resource discovery. Clients control skill activation. Tool-only clients get the essential guidance in the `search_passages` description.
+For a file-based skill client, copy the `find-team-evidence` folder into the client's skills directory. The wheel also includes the same file. On the current MCP 1.x server clients can list and read it as the Markdown resource `skill://find-team-evidence/SKILL.md`, or call `read_skill`. This uses standard resource discovery. Clients control skill activation. Tool-only clients get the essential guidance in the `search_passages` description.
 
 An agent can offer to save a team-confirmed definition with `capture_source`. Use a source of type `glossary`, set `defines` to e.g. `{"term": "Lantern", "meaning": "billing migration"}`, and supply one section quoting the definition with its source citation in `related`. Preview and confirm just as for other captures. Bothybook verifies the quote in the current workspace and inherits the cited section's location and effective dates. Each approved definition syncs as its own source. Searches return the applicable glossary citations in `matched_definitions`, even when a source-type filter restricts the passages. If several definitions apply, the agent can inspect them and ask for clarification. Removing a glossary capture from the team folder retires that saved mapping on the next search.
+
+### Add your own skills
+
+A skill is a folder. It can hold `SKILL.md` guidance that tells agents how your team works, an `extractor.json` that converts a file type when it is imported, or both. bothybook looks for skills in three places.
+
+| Source | Location | May contain |
+|---|---|---|
+| bothybook | Included in the package | Guidance |
+| Your team | `skills/<name>/` in the team folder, which syncs with it | Guidance only |
+| You | `skills/<name>/` in bothybook's settings folder (`%LOCALAPPDATA%\TeamMemory\skills` on Windows, `~/.config/TeamMemory/skills` elsewhere) and in each folder given with `--skills-dir` | Guidance and extractors |
+
+Team skills come with the team folder, so `--workspace` needs no extra flag. Use `--skills-dir` for personal skills kept elsewhere, for example `uvx bothybook stdio --workspace "C:\Shared\Finance" --skills-dir "C:\Users\me\bothy-skills"`. The flag can be repeated. `bothybook import` accepts it too.
+
+Name a skill folder with lowercase letters, digits and hyphens. Start `SKILL.md` with front matter whose `description` tells an agent when to use the skill. `name` is optional and must match the folder name.
+
+```markdown
+---
+name: quarter-close
+description: Close the quarter the Finance team's way. Use for quarter-end reconciliation or sign-off questions.
+---
+
+# Quarter close
+
+1. Search runbooks for the current close checklist with `search_passages`.
+```
+
+The server's instructions list the skills it finds at startup. Those skills are also `skill://<name>/SKILL.md` resources. `list_skills` and `read_skill` work in tool-only clients and include team skills as soon as they sync. Restart bothybook after changing a personal skill. An agent-managed stdio server restarts with each agent session.
+
+When two skills share a name, bothybook keeps its own first, then yours (the settings folder, then each `--skills-dir` in order), then the team's. `list_skills` reports each skipped skill and the reason. So does the startup message in the terminal or the agent's server log. Team skills guide every colleague's agent, so anyone who can edit the team folder can change that guidance.
+
+#### Convert files with an extractor
+
+An extractor runs a command of your choice when a file of a listed type is imported with `bothybook import` or shared through `capture_source`. Use one to turn PDFs into Markdown with headings, or to read a file type that bothybook doesn't support. Put `extractor.json` in a personal skill folder.
+
+```json
+{"handles": [".pdf"], "command": ["uv", "run", "--script", "convert.py", "{input}", "{output}"], "timeout": 300}
+```
+
+The script declares its own dependencies, so `uv` runs it in its own environment, not bothybook's.
+
+```python
+# /// script
+# dependencies = ["pymupdf4llm"]
+# ///
+import sys
+from pathlib import Path
+
+import pymupdf4llm
+
+Path(sys.argv[2]).write_text(pymupdf4llm.to_markdown(sys.argv[1]), encoding="utf-8")
+```
+
+- **Running the command.** bothybook replaces `{input}` with the path to a temporary copy of the file. It runs the command from the skill folder, without a shell, using your usual `PATH` rather than bothybook's uvx environment. A program name that starts with `.` or contains a slash is relative to the skill folder.
+- **Returning the result.** Write UTF-8 to the `{output}` path. Without `{output}`, print the result to standard output instead. Prefer `{output}`, because converters often print warnings to standard output.
+- **Markdown output.** By default bothybook splits the result at its `#` headings. A section's location is the file name followed by its trail of headings, such as `quarter-close.pdf, Quarter close > Variance review`.
+- **JSON output.** Set `"output": "json"` to choose the sections yourself. Write `{"sections": [{"location": "page 4, §3.2", "text": "..."}], "omissions": ["page 5: chart not transcribed"]}`.
+- **When it fails.** bothybook stops a command that runs past `timeout` seconds (120 by default), and anything it started. If the command fails, times out or produces no usable text, bothybook uses its built-in reader for that file type and says so in the preview. The command's error output goes to the terminal or the agent's server log. A file type with no built-in reader fails to import.
+- **Recording it.** The preview and the saved capture name the extractor in `extracted_by`. A colleague without the same extractor gets different sections and citations for the same file.
+- **Staying consistent.** Confirming an import runs the command again, and the result must match the preview. Write the same output for the same file every time.
+
+Extractors only run from personal skill folders. bothybook never runs an `extractor.json` from the team folder, because anyone who can edit that folder could then run programs on every colleague's computer. `list_skills` reports such a skill as skipped, and any `SKILL.md` beside it is still served.
 
 ### Measure retrieval on team questions
 

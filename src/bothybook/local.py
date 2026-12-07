@@ -18,6 +18,7 @@ from starlette.responses import PlainTextResponse
 from .mcp_tools import register_tools
 from .notes import FolderNotes
 from .settings import choose_folder, remembered_folder, settings_dir
+from .skills import catalog, describe, instructions, personal_skills, team_skills
 
 
 HOST = "127.0.0.1"
@@ -100,6 +101,8 @@ def main():
                         help="serve (default) starts local HTTP, stdio is launched by an agent")
     parser.add_argument("--port", type=int, default=PORT, help="Local HTTP port (default 8765)")
     parser.add_argument("--workspace", type=Path, help="Use this team folder for this server process")
+    parser.add_argument("--skills-dir", type=Path, action="append", default=[], metavar="PATH",
+                        help="Also load personal skills from this folder (repeatable)")
     args = parser.parse_args()
     if args.workspace is not None:
         if args.mode not in {"stdio", "serve"}:
@@ -107,6 +110,12 @@ def main():
         args.workspace = args.workspace.resolve()
         if not args.workspace.is_dir():
             parser.error("--workspace must be an existing team folder.")
+    if args.skills_dir:
+        if args.mode not in {"stdio", "serve"}:
+            parser.error("--skills-dir applies to the stdio or serve process.")
+        args.skills_dir = [folder.resolve() for folder in args.skills_dir]
+        if not all(folder.is_dir() for folder in args.skills_dir):
+            parser.error("--skills-dir must be an existing folder.")
     if not 1 <= args.port <= 65535:
         parser.error("Choose a port from 1 to 65535.")
     if args.mode == "setup":
@@ -116,20 +125,29 @@ def main():
     if args.mode == "connect":
         show_connection(url)
         return
+    if args.mode == "serve":
+        selected = args.workspace or remembered_folder()
+        if selected is None or not selected.is_dir():
+            choose_folder()
+    # Personal skills are read once at startup. Team skills are read again on every call.
+    personal = personal_skills([settings_dir() / "skills", *args.skills_dir])
+    workspace = args.workspace or remembered_folder()
+    team, team_skipped = team_skills(workspace) if workspace is not None and workspace.is_dir() else ([], [])
+    skills, skipped = catalog(personal, team, team_skipped)
+    if skipped or any(skill.origin != "bundled" for skill in skills):
+        print(describe(skills, skipped), file=sys.stderr)
     mcp = FastMCP(
         "bothybook", host=HOST, port=args.port, stateless_http=True, json_response=True,
+        instructions=instructions(skills),
         transport_security=TransportSecuritySettings(
             allowed_hosts=[f"{HOST}:{args.port}", f"localhost:{args.port}"],
             allowed_origins=[f"http://{HOST}:{args.port}", f"http://localhost:{args.port}"],
         ),
     )
-    register_tools(mcp, partial(local_notes, workspace=args.workspace))
+    register_tools(mcp, partial(local_notes, workspace=args.workspace), personal, team)
     if args.mode == "stdio":
         mcp.run(transport="stdio")
         return
-    selected = args.workspace or remembered_folder()
-    if selected is None or not selected.is_dir():
-        choose_folder()
     app = authenticated(mcp.streamable_http_app(), local_token())
     print(f"bothybook: {url}\nOpen the connection window with the same command followed by 'connect'."
           "\nKeep this terminal open while using HTTP. Press Ctrl+C to stop.", file=sys.stderr)

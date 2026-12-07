@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
 from .files import NOTE_ID, write_complete, team_directory
 from .vocabulary import contains_phrase, words
@@ -55,6 +56,8 @@ class Source(BaseModel):
         "For a glossary capture, supply the term and its meaning, one verbatim section "
         "containing both, and that section's supporting citation in related."
     ))
+    # Set by bothybook when one of the user's extractors read the file. Hidden from the tool schema.
+    extracted_by: SkipJsonSchema[str | None] = Field(default=None, max_length=64)
 
     @model_validator(mode="after")
     def check_fields(self):
