@@ -84,7 +84,8 @@ class LocalContract(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual((await session.initialize()).serverInfo.name, "bothybook")
                     names = {tool.name for tool in (await session.list_tools()).tools}
                     self.assertEqual(names, {"publish_note", "read_note", "search_notes",
-                                             "capture_source", "search_passages", "read_passage"})
+                                             "capture_source", "search_passages", "read_passage",
+                                             "list_skills", "read_skill"})
                     found = await session.call_tool("search_notes", {"query": "k7"})
                     self.assertEqual(json.loads(found.content[0].text)["notes"][0]["id"], pilot_id)
                     result = await session.call_tool("publish_note", {"title": "Handover", "body": "Ready."})

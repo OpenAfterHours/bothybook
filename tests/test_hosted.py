@@ -70,7 +70,19 @@ class HostedContract(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue((await call("bob", "read_passage", {"citation": citation})).isError)
                 result = await call("bob", "search_passages", {"query": "launch"})
                 self.assertEqual(json.loads(result.content[0].text)["passages"], [])
+                guide = Path(work) / "north" / "skills" / "north-close"
+                guide.mkdir(parents=True)
+                (guide / "SKILL.md").write_text("---\nname: north-close\ndescription: Close the north books.\n---\nSteps.",
+                                                encoding="utf-8")
+
+                def skill_names(result):
+                    return [item["name"] for item in json.loads(result.content[0].text)["skills"]]
+
+                self.assertIn("north-close", skill_names(await call("alice", "list_skills", {})))
+                self.assertNotIn("north-close", skill_names(await call("bob", "list_skills", {})))
+                self.assertTrue((await call("bob", "read_skill", {"name": "north-close"})).isError)
                 active.remove("north")
+                self.assertTrue((await call("alice", "list_skills", {})).isError)
                 self.assertTrue((await call("alice", "read_note", {"note_id": note_id})).isError)
                 self.assertTrue((await call("alice", "search_passages", {"query": "launch"})).isError)
                 self.assertTrue((await call("alice", "read_passage", {"citation": citation})).isError)

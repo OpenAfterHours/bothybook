@@ -1,7 +1,6 @@
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Literal
 from datetime import date
-from importlib.resources import files
 
 from anyio import to_thread
 from mcp.server.fastmcp import FastMCP
@@ -9,6 +8,7 @@ from mcp.types import ToolAnnotations
 
 from .ingest import FileSelection
 from .notes import NoteStore
+from .skills import PersonalSkills, Skill, catalog
 from .sources import Source, SourceType
 
 
@@ -16,15 +16,54 @@ Operation = Literal["read", "write"]
 ResolveStore = Callable[[Operation], Awaitable[NoteStore]]
 
 
-def register_tools(server: FastMCP, resolve: ResolveStore) -> None:
-    """Resolve the caller's store afresh on every operation, including reads."""
+def register_tools(server: FastMCP, resolve: ResolveStore, personal: PersonalSkills = PersonalSkills(),
+                   team_at_startup: Sequence[Skill] = ()) -> None:
+    """Resolve the caller's store afresh on every operation, including reads.
+
+    Personal skills, and the extractors they provide, come from folders on the device running the
+    server. Team skills come from the caller's store on every call. Skills found at startup are
+    also offered as skill:// resources.
+    """
     read_only = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 
-    @server.resource("skill://find-team-evidence/SKILL.md", name="find-team-evidence", mime_type="text/markdown")
-    async def evidence_skill() -> str:
-        """Search team evidence, resolve unfamiliar terms and cite the supporting passages."""
-        await resolve("read")
-        return files("bothybook").joinpath("skills/find-team-evidence/SKILL.md").read_text(encoding="utf-8")
+    async def current_skills() -> tuple[list[Skill], list[str]]:
+        store = await resolve("read")
+        team, skipped = await to_thread.run_sync(store.skills)
+        return catalog(personal, team, skipped)
+
+    async def skill_guidance(name: str) -> Skill:
+        skills, _ = await current_skills()
+        skill = next((item for item in skills if item.name == name), None)
+        if skill is None:
+            raise ValueError(f"No skill is named {name!r} in this workspace. Use list_skills.")
+        if skill.markdown is None:
+            raise ValueError(f"The {name} skill only converts files when they are captured. It has no guidance.")
+        return skill
+
+    def offer(skill: Skill) -> None:
+        async def read() -> str:
+            return (await skill_guidance(skill.name)).markdown
+
+        server.resource(f"skill://{skill.name}/SKILL.md", name=skill.name, description=skill.description,
+                        mime_type="text/markdown")(read)
+
+    for skill in catalog(personal, team_at_startup)[0]:
+        if skill.markdown is not None:
+            offer(skill)
+
+    @server.tool(annotations=read_only)
+    async def list_skills() -> dict:
+        """List the skills for this workspace: guidance from bothybook, the user and the team. Read a
+        skill with read_skill when its description fits the request. skipped explains skills that
+        could not be used."""
+        skills, skipped = await current_skills()
+        return {"skills": [skill.summary() for skill in skills], "skipped": skipped}
+
+    @server.tool(annotations=read_only)
+    async def read_skill(name: str) -> dict:
+        """Read a skill's guidance, using a name from list_skills."""
+        skill = await skill_guidance(name)
+        return {"name": skill.name, "origin": skill.origin, "markdown": skill.markdown}
 
     @server.tool(annotations=read_only)
     async def search_notes(query: str, limit: int = 10) -> dict:
@@ -62,7 +101,9 @@ def register_tools(server: FastMCP, resolve: ResolveStore) -> None:
         source_type="glossary", defines={term, meaning}, and one verbatim section with its citation in related."""
         store = await resolve("write")
         if isinstance(source, FileSelection):
-            source = await to_thread.run_sync(source.extract_source)
+            source = await to_thread.run_sync(source.extract_source, personal.extractors)
+        elif source.extracted_by is not None:
+            raise ValueError("bothybook sets extracted_by itself when one of your extractors reads a file.")
         return await to_thread.run_sync(store.capture, source, confirmation)
 
     @server.tool(annotations=read_only)

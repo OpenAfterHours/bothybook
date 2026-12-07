@@ -9,6 +9,7 @@ from .files import NOTE_ID, write_complete, team_directory
 from .search import search_folder
 
 if TYPE_CHECKING:
+    from .skills import Skill
     from .sources import Source, SourceType
 
 
@@ -21,6 +22,9 @@ class NoteStore(Protocol):
     def passages(self, query: str, limit: int, source_type: SourceType | None, effective_on: date | None) -> dict: ...
     def read_passage(self, citation: str) -> dict: ...
     def search(self, query: str, limit: int) -> dict: ...
+    def skills(self) -> tuple[list[Skill], list[str]]:
+        """The workspace's team skills, read afresh, and the reasons any were skipped."""
+        ...
 
 
 class FolderNotes:
@@ -43,6 +47,10 @@ class FolderNotes:
     def read_passage(self, citation: str) -> dict:
         from .sources import read_passage
         return read_passage(self.workspace, citation)
+
+    def skills(self) -> tuple[list[Skill], list[str]]:
+        from .skills import team_skills
+        return team_skills(self.workspace)
 
     def publish(self, title: str, body: str) -> dict:
         directory = self.directory()
